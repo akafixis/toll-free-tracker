@@ -868,7 +868,7 @@ window.PHASED_OUT_PRODUCTS = [];
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
-    return fetch(path, opts).then(function (res) {
+    return fetch(API_BASE + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
           throw new Error(data.error || "Request failed (" + res.status + ").");
@@ -911,6 +911,10 @@ window.PHASED_OUT_PRODUCTS = [];
 
   // ---------------- Local JSON file mode (offline HTML) ----------------
   var IS_FILE = location.protocol === "file:";
+  var API_BASE = "";
+  if (!IS_FILE && location.hostname.indexOf("github.io") !== -1) {
+    API_BASE = "https://toll-free-tracker-b37fit.freebuff.site";
+  }
   var local = { dirHandle: null, dataDir: null, fileHandle: null, ready: false, db: null, lastText: null, fromDraft: false };
   var DATA_DIR = "data";
   var DATA_FILE = "tracker-data.json";
@@ -3209,7 +3213,13 @@ window.PHASED_OUT_PRODUCTS = [];
     }
   }
   // Write the imported DHAMIS transactions to <folder>/data/dhamis-data.json.
+  // In HTTP mode (no folder), persist to the server /api/dhamis endpoint instead.
   function saveDhamisToFolder() {
+    if (!IS_FILE) {
+      return api("PUT", "/api/dhamis", { savedAt: new Date().toISOString(), files: state.dhamisFiles || [] })
+        .then(function () { return { ok: true }; })
+        .catch(function (err) { return { ok: false, error: (err && err.message) ? err.message : String(err) }; });
+    }
     if (!local.dirHandle) return Promise.resolve({ ok: false, error: "No folder is connected. Connect the Toll Free Tracker folder first." });
     var text = JSON.stringify({ savedAt: new Date().toISOString(), files: state.dhamisFiles || [] }, null, 1);
     var getDir = local.dataDir
@@ -3273,6 +3283,23 @@ window.PHASED_OUT_PRODUCTS = [];
     }).catch(function () {});
   }
   applyDhamisFiles(readDhamisCache());
+
+  // HTTP mode: pull the DHAMIS data from the server on launch and override the
+  // browser cache when the server has data. Fall back to the browser cache when
+  // the server is empty or unreachable.
+  function syncDhamisWithServer() {
+    if (IS_FILE) return Promise.resolve();
+    return api("GET", "/api/dhamis")
+      .then(function (data) {
+        var normalized = normalizeDhamisFiles(data);
+        if (normalized && normalized.length) {
+          applyDhamisFiles(normalized);
+          saveDhamisCache();
+        }
+        if (!rep.view.classList.contains("hidden")) renderReport();
+      })
+      .catch(function () { /* keep browser cache */ });
+  }
 
   var ISSUE_GROUPS = [
     { key: "Low stock", label: "Low Stock Issues" },
@@ -6588,6 +6615,7 @@ window.PHASED_OUT_PRODUCTS = [];
   resetForm();
   restoreFormDraft();
   loadEntries();
+  syncDhamisWithServer();
 })();
 
   </script>

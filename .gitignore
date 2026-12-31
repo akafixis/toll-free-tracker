@@ -4,3 +4,8 @@
 
 # Local backup copies (git now keeps the history)
 backups/
+
+# Do not publish data files or inventory reports
+data/
+*.xlsx
+product-name-mapping.txt
