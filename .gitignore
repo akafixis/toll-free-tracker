@@ -1,0 +1,6 @@
+# Freebuff Desktop internals
+.freebuff/
+.cloud-attachments/
+
+# Local backup copies (git now keeps the history)
+backups/
