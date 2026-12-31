@@ -921,6 +921,7 @@ window.PHASED_OUT_PRODUCTS = [];
   var HTML_FILE = "toll-free-tracker.html";
   var DATA_LABEL = DATA_DIR + "/" + DATA_FILE;
   var LS_KEY = "tollfree-tracker-cache";
+  var BACKUP_KEY = "tollfree-tracker-last-backup";
   var autoClickArmed = false;
   var autoClickHandler = null;
 
@@ -1041,6 +1042,7 @@ window.PHASED_OUT_PRODUCTS = [];
       local.fileHandle = handle;
       local.lastText = text;
       saveLocalCache(state.entries, DATA_LABEL);
+      writeWeeklyBackup(state.entries);
       sortEntries();
       renderTable();
       els.listMsg.textContent = "";
@@ -1202,10 +1204,51 @@ window.PHASED_OUT_PRODUCTS = [];
       local.ready = true;
       local.lastText = text;
       saveLocalCache(entries, DATA_LABEL);
+      writeWeeklyBackup(entries);
     }).catch(function (err) {
       err = err || new Error("The data file could not be written.");
       try { err.writeFailed = true; } catch (e) {}
       throw err;
+    });
+  }
+
+  // ---------------- Weekly offline backup (file mode) ----------------
+  function backupDue() {
+    try {
+      var last = window.localStorage.getItem(BACKUP_KEY);
+      if (!last) return true;
+      var lastDate = new Date(last);
+      if (isNaN(lastDate.getTime())) return true;
+      return (Date.now() - lastDate.getTime()) >= 7 * 24 * 60 * 60 * 1000;
+    } catch (e) { return true; }
+  }
+
+  function writeWeeklyBackup(entries) {
+    if (!IS_FILE || !local.ready || !local.dirHandle) return Promise.resolve();
+    if (!entries || !entries.length) return Promise.resolve();
+    if (!backupDue()) return Promise.resolve();
+    var now = new Date();
+    var stamp = now.toISOString().slice(0, 10);
+    var fileName = "tracker-data.backup-" + stamp + ".json";
+    var text = JSON.stringify({ entries: entries, savedAt: now.toISOString() }, null, 1);
+    var getDir = local.dataDir
+      ? Promise.resolve(local.dataDir)
+      : local.dirHandle.getDirectoryHandle(DATA_DIR, { create: true }).then(function (dd) { local.dataDir = dd; return dd; });
+    return getDir.then(function (dd) {
+      return dd.getDirectoryHandle("backups", { create: true });
+    }).then(function (bd) {
+      return bd.getFileHandle(fileName, { create: true });
+    }).then(function (fh) {
+      return fh.createWritable();
+    }).then(function (w) {
+      return w.write(text).then(function () { return w.close(); }, function (err) {
+        return w.abort().catch(function () {}).then(function () { throw err; });
+      });
+    }).then(function () {
+      try { window.localStorage.setItem(BACKUP_KEY, now.toISOString()); } catch (e) {}
+      if (els && els.listMsg) els.listMsg.textContent = "Weekly backup saved: data/backups/" + fileName;
+    }).catch(function () {
+      // A failed backup must not break saving the main data file.
     });
   }
 
