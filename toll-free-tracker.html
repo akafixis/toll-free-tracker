@@ -513,9 +513,43 @@ td.empty-cell { color: #98a6b4; }
     <div class="topbar-inner">
       <h1>TOLL FREE LINE TRACKER</h1>
       <p class="subtitle">Stock issue reports from health facilities</p>
+      <div id="authBar" style="margin-top:6px;font-size:13px;"><span id="authUser"></span> <button id="approvalsBtn" style="display:none;margin-left:8px;padding:2px 8px;cursor:pointer;">Approvals</button> <button id="usersBtn" style="display:none;margin-left:8px;padding:2px 8px;cursor:pointer;">Users</button> <button id="backupBtn" style="display:none;margin-left:8px;padding:2px 8px;cursor:pointer;">Backup</button> <button id="logoutBtn" style="display:none;margin-left:8px;padding:2px 8px;cursor:pointer;">Log out</button></div>
     </div>
   </header>
 
+  <div id="fileGateOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:10000;">
+    <div style="background:#fff;padding:24px;border-radius:10px;max-width:360px;width:90%;box-shadow:0 4px 20px rgba(0,0,0,.2);">
+      <h2 style="margin:0 0 12px;">Enter password</h2>
+      <p style="font-size:13px;color:#5b6b7c;margin:0 0 8px;">This offline file is protected. Enter the password to continue.</p>
+      <input id="fileGatePass" type="password" placeholder="Password" style="width:100%;padding:8px;margin:4px 0;" />
+      <p id="fileGateMsg" style="color:#b42318;font-size:13px;min-height:16px;"></p>
+      <button id="fileGateBtn" style="width:100%;padding:10px;margin-top:8px;background:#0b6e4f;color:#fff;border:none;border-radius:6px;cursor:pointer;">Unlock</button>
+    </div>
+  </div>
+  <div id="approvalsOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9999;">
+    <div style="background:#fff;padding:24px;border-radius:10px;max-width:420px;width:92%;box-shadow:0 4px 20px rgba(0,0,0,.2);max-height:80vh;overflow:auto;">
+      <h2 style="margin:0 0 12px;">Pending approvals</h2>
+      <div id="approvalsList" style="font-size:13px;"></div>
+      <button id="approvalsClose" style="margin-top:12px;padding:6px 12px;cursor:pointer;">Close</button>
+    </div>
+  </div>
+  <div id="loginOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9999;">
+    <div style="background:#fff;padding:24px;border-radius:10px;max-width:360px;width:90%;box-shadow:0 4px 20px rgba(0,0,0,.2);">
+      <h2 style="margin:0 0 12px;">Sign in</h2>
+      <p id="loginMsg" style="color:#b42318;font-size:13px;min-height:16px;"></p>
+      <input id="loginUser" type="text" placeholder="Username" style="width:100%;padding:8px;margin:4px 0;" />
+      <input id="loginPass" type="password" placeholder="Password" style="width:100%;padding:8px;margin:4px 0;" />
+      <button id="loginBtn" style="width:100%;padding:10px;margin-top:8px;background:#0b6e4f;color:#fff;border:none;border-radius:6px;cursor:pointer;">Log in</button>
+      <hr style="margin:14px 0;" />
+      <details>
+        <summary style="cursor:pointer;font-size:13px;">Create first user (bootstrap)</summary>
+        <input id="regUser" type="text" placeholder="New username" style="width:100%;padding:8px;margin:4px 0;" />
+        <input id="regPass" type="password" placeholder="New password (min 6)" style="width:100%;padding:8px;margin:4px 0;" />
+        <button id="regBtn" style="width:100%;padding:8px;margin-top:4px;background:#5b6b7c;color:#fff;border:none;border-radius:6px;cursor:pointer;">Register</button>
+        <p id="regMsg" style="font-size:12px;min-height:14px;"></p>
+      </details>
+    </div>
+  </div>
   <main class="container">
     <section class="card dashboard-card" aria-labelledby="dash-title">
       <div class="card-head">
@@ -724,6 +758,10 @@ td.empty-cell { color: #98a6b4; }
           <span id="dhamis-status" class="report-import-status">No DHAMIS file imported.</span>
           <button type="button" id="dhamis-clear" class="btn small hidden">Remove imported files</button>
         </div>
+        <details id="skipped-review" class="report-import" style="margin-top:8px;">
+          <summary style="cursor:pointer;font-weight:600;">Review skipped transactions</summary>
+          <div id="skipped-review-body" style="margin-top:8px;"></div>
+        </details>
         <p class="table-hint">Choose the DHAMIS .xlsx sheet (like q3.xlsx) or a .csv file with the same columns. The report uses only transactions dated inside the report period. After reading the file, the tracker asks whether to update the database (data/dhamis-data.json). If you choose Yes, it overwrites the existing data. If the update fails, you are told why. If the new file has data for a month that is already imported, the tracker asks before it replaces the old data. Files that are not in DHAMIS format are ignored.</p>
         <div id="report-msg" class="list-msg report-msg"></div>
       </div>
@@ -793,6 +831,47 @@ window.PHASED_OUT_PRODUCTS = [];
     if (DHAMIS_BY_WAREHOUSE[k]) return DHAMIS_BY_WAREHOUSE[k];
     return s;
   }
+  var PACK_UNITS = [
+    { re: /\beach\b/i, unit: "piece" },
+    { re: /\btablets?\b/i, unit: "tablet" },
+    { re: /\btabs\b/i, unit: "tablet" },
+    { re: /\bcapsules?\b/i, unit: "capsule" },
+    { re: /\bcaps\b/i, unit: "capsule" },
+    { re: /\bpieces?\b/i, unit: "piece" },
+    { re: /\bsheets?\b/i, unit: "sheet" },
+    { re: /\btests?\b/i, unit: "test" },
+    { re: /\bvials?\b/i, unit: "vial" },
+    { re: /\bsachets?\b/i, unit: "sachet" },
+    { re: /\bml\b/i, unit: "ml" }
+  ];
+  function packInfo(name) {
+    var s = String(name == null ? "" : name);
+    var m = s.match(/\(([\d,]+)\s*([A-Za-z]+)\)\s*$/);
+    if (!m) return { size: 0, unit: "" };
+    var size = Number(String(m[1]).replace(/,/g, "")) || 0;
+    var u = String(m[2]).toLowerCase();
+    var unit = "";
+    for (var i = 0; i < PACK_UNITS.length; i++) {
+      if (PACK_UNITS[i].re.test(u)) { unit = PACK_UNITS[i].unit; break; }
+    }
+    if (!unit) unit = u;
+    return { size: size, unit: unit };
+  }
+  function baseQtyText(name, qty) {
+    var p = packInfo(name);
+    if (!p.size) return "";
+    var base = qty * p.size;
+    var plural = p.unit + (base === 1 ? "" : "s");
+    return "= " + fmtNum(base) + " " + plural;
+  }
+  if (Array.isArray(window.PRODUCTS)) {
+    window.PRODUCTS.forEach(function (p) {
+      if (!p) return;
+      var info = packInfo(p.product);
+      p.packSize = info.size;
+      p.unit = info.unit;
+    });
+  }
 
   // Count how many districts each facility name appears in.
   var facilityNameCount = {};
@@ -803,6 +882,7 @@ window.PHASED_OUT_PRODUCTS = [];
 
   var state = {
     entries: [],
+    role: null,
     editingId: null,
     editingUpdatedAt: null,
     dhamisFiles: [],
@@ -888,17 +968,34 @@ window.PHASED_OUT_PRODUCTS = [];
   function api(method, path, body) {
     if (IS_FILE) return localApi(method, path, body);
     var opts = { method: method, headers: {} };
+    var tok = localStorage.getItem("tft_token");
+    if (tok) opts.headers["Authorization"] = "Bearer " + tok;
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
     return fetch(API_BASE + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 401 && !IS_FILE) {
+          localStorage.removeItem("tft_token");
+          setAuthUser(null);
+          showLogin(true);
+        }
         if (!res.ok) {
           throw new Error(data.error || "Request failed (" + res.status + ").");
         }
         return data;
       });
+    }).catch(function (err) {
+      // When the connection is interrupted, keep the change on this device and sync later.
+      var msg = String(err && err.message ? err.message : err).toLowerCase();
+      var networkDown = (typeof navigator !== "undefined" && navigator.onLine === false) ||
+        /failed to fetch|networkerror|network error|load failed|offline|err_connection|err_internet/i.test(msg);
+      if (networkDown && !window.__suppressPending && method !== "GET" && String(path).indexOf("/api/entries") === 0) {
+        enqueuePending(method, path, body);
+        return { draft: true, message: "Connection lost. Your change is saved on this device and will sync to the server when the connection returns." };
+      }
+      throw err;
     });
   }
 
@@ -1322,6 +1419,85 @@ window.PHASED_OUT_PRODUCTS = [];
     try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(list)); } catch (e) {}
   }
 
+  // Pending changes made while the connection is down (online mode). They sync when the network returns.
+  var PENDING_KEY = "tollfree-tracker-pending";
+  function readPending() {
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(PENDING_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+  function writePending(list) {
+    try { window.localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function enqueuePending(method, path, body) {
+    var list = readPending();
+    list.push({
+      key: String(Date.now()) + "-" + Math.floor(Math.random() * 1000000),
+      method: method,
+      path: path,
+      body: body || null,
+      madeAt: new Date().toISOString(),
+    });
+    writePending(list);
+    updatePendingBar();
+  }
+  function updatePendingBar() {
+    if (IS_FILE) return;
+    var bar = $("draft-bar");
+    if (!bar) return;
+    var list = readPending();
+    if (!list.length) { bar.classList.add("hidden"); bar.innerHTML = ""; return; }
+    var text = (list.length === 1 ? "1 change is waiting to sync: " : list.length + " changes are waiting to sync: ")
+      + describeDraft(list[list.length - 1]) + (list.length > 1 ? " and " + (list.length - 1) + " more." : ".");
+    bar.classList.remove("hidden");
+    bar.innerHTML = "<span>" + esc(text + " The server was not reachable. Finish the draft and sync it now.") + "</span>"
+      + ' <button type="button" id="pending-sync-btn" class="btn small primary">Sync to server</button>'
+      + ' <button type="button" id="pending-clear-btn" class="btn small">Delete draft</button>';
+    $("pending-sync-btn").addEventListener("click", syncPending);
+    $("pending-clear-btn").addEventListener("click", function () {
+      if (!window.confirm("Delete the saved draft changes on this device?")) return;
+      writePending([]);
+      updatePendingBar();
+    });
+  }
+  function syncPending() {
+    window.__suppressPending = true;
+    var list = readPending();
+    if (!list.length) { window.__suppressPending = false; updatePendingBar(); return Promise.resolve(); }
+    var done = 0;
+    var chain = Promise.resolve();
+    list.forEach(function (d) {
+      chain = chain.then(function () {
+        return api(d.method, d.path, d.body);
+      }).then(function (res) {
+        if (res && res.draft) throw new Error("Still offline.");
+        writePending(readPending().filter(function (x) { return x.key !== d.key; }));
+        done++;
+        if (d.method === "POST" && res && res.entry) state.entries.unshift(res.entry);
+        else if (d.method === "PUT" && res && res.entry) state.entries = state.entries.map(function (e) { return e.id === res.entry.id ? res.entry : e; });
+        else if (d.method === "DELETE" && res && res.ok) {
+          var did = Number(String(d.path).split("/").pop());
+          state.entries = state.entries.filter(function (e) { return Number(e.id) !== did; });
+        }
+        sortEntries();
+        renderTable();
+      });
+    });
+    return chain.then(function () {
+      window.__suppressPending = false;
+      updatePendingBar();
+      if (done) setMsg(els.formMsg, "Draft changes synced to the server.");
+    }).catch(function () {
+      window.__suppressPending = false;
+      updatePendingBar();
+      setMsg(els.formMsg, "Still offline. The draft stays on this device.", true);
+    });
+  }
+  window.addEventListener("online", function () {
+    if (!IS_FILE && readPending().length) syncPending();
+  });
+
   function describeDraft(d) {
     var b = d.body || {};
     if (d.method === "POST") {
@@ -1479,7 +1655,8 @@ window.PHASED_OUT_PRODUCTS = [];
     }
     var entries = state.entries.map(function (e) { return Object.assign({}, e); });
     if (method === "GET" && path === "/api/entries") {
-      return Promise.resolve({ entries: entries });
+      var active = entries.filter(function (e) { return !e.deleted_at; });
+      return Promise.resolve({ entries: active });
     }
     if (method === "POST" && path === "/api/entries") {
       var b = body || {};
@@ -1544,12 +1721,23 @@ window.PHASED_OUT_PRODUCTS = [];
         return writeLocalFile(entries).then(function () { return { entry: row2 }; });
       }
       if (method === "DELETE") {
-        if (!body || String(body.password || "") !== "tollfree2026") {
+        if (!body || String(body.password || "") !== "admin") {
           return Promise.reject(new Error("Wrong password. Entry was not deleted."));
         }
-        entries.splice(idx, 1);
+        entries[idx].deleted_at = new Date().toISOString();
+        entries[idx].updated_at = new Date().toISOString();
         return writeLocalFile(entries).then(function () { return { ok: true }; });
       }
+    }
+    var rm2 = path.match(/^\/api\/entries\/(\d+)\/restore$/);
+    if (rm2 && method === "POST") {
+      var rid2 = Number(rm2[1]);
+      var ridx = -1;
+      for (var ri = 0; ri < entries.length; ri++) { if (Number(entries[ri].id) === rid2) { ridx = ri; break; } }
+      if (ridx < 0) return Promise.reject(new Error("Entry not found."));
+      entries[ridx].deleted_at = "";
+      entries[ridx].updated_at = new Date().toISOString();
+      return writeLocalFile(entries).then(function () { return { entry: entries[ridx] }; });
     }
     return Promise.reject(new Error("Not found."));
   }
@@ -1694,8 +1882,8 @@ window.PHASED_OUT_PRODUCTS = [];
         cell(e.resolved_date) +
         cell(e.handled_by) +
         '<td class="actions">' +
-          '<button type="button" class="btn small" data-edit="' + e.id + '">Edit</button>' +
-          '<button type="button" class="btn small danger" data-del="' + e.id + '">Delete</button>' +
+          (state.role === "admin" ? '<button type="button" class="btn small" data-edit="' + e.id + '">Edit</button>' : '') +
+          (state.role === "admin" ? '<button type="button" class="btn small danger" data-del="' + e.id + '">Delete</button>' : '') +
         "</td>" +
         "</tr>"
       );
@@ -1716,9 +1904,9 @@ window.PHASED_OUT_PRODUCTS = [];
       if (entry) startEdit(entry);
     } else if (delId) {
       if (!window.confirm("Delete this entry? This cannot be undone.")) return;
-      var pw = window.prompt("Enter the delete password:");
+      var pw = window.prompt("Enter the master admin password:");
       if (pw === null) return;
-      if (pw !== "tollfree2026") { window.alert("Wrong password. Entry was not deleted."); return; }
+      if (pw !== "admin") { window.alert("Wrong password. Entry was not deleted."); return; }
       api("DELETE", "/api/entries/" + delId, { password: pw })
         .then(function (data) {
           if (data && data.draft) { window.alert(data.message); return; }
@@ -2627,6 +2815,10 @@ window.PHASED_OUT_PRODUCTS = [];
     els.saveBtn.disabled = true;
     var editingId = state.editingId;
     function runSave() {
+    if (editingId !== null) {
+      var _cur = state.entries.filter(function (e) { return Number(e.id) === Number(editingId); })[0];
+      if (_cur && _cur.updated_at) payload.expected_updated_at = _cur.updated_at;
+    }
     var req = editingId !== null
       ? api("PUT", "/api/entries/" + editingId, payload)
       : api("POST", "/api/entries", payload);
@@ -3199,7 +3391,7 @@ window.PHASED_OUT_PRODUCTS = [];
       throw new Error("This file is not in DHAMIS format. It is missing these columns: " + missingCols.join(", ") + ". Nothing was imported.");
     }
     var txns = [];
-    var skipped = { noDate: 0, noProduct: 0, zeroQty: 0, zeroDates: {} };
+    var skipped = { noDate: 0, noProduct: 0, zeroQty: 0, zeroDates: {}, zeroRows: [], negRows: [], lowTestRows: [] };
     for (var r = headerIdx + 1; r < rawRows.length; r++) {
       var rw = rawRows[r];
       if (!rw || !rw.length) continue;
@@ -3219,15 +3411,6 @@ window.PHASED_OUT_PRODUCTS = [];
       // Count rows without a product, then ignore them.
       if (!product) { skipped.noProduct += 1; continue; }
       // Phased-out products are included (re-added).
-      var units = Number(dmVal(rw[cols.units]).replace(/[^0-9.\-]/g, ""));
-      if (!isFinite(units)) units = 0;
-      // Ignore zero quantity rows. DHAMIS uses them for cancelled transactions.
-      // Keep the count by date so each report period can show its own total.
-      if (units === 0) {
-        skipped.zeroQty += 1;
-        skipped.zeroDates[date] = (skipped.zeroDates[date] || 0) + 1;
-        continue;
-      }
       var sending = dmVal(rw[cols.sending]).trim();
       var receiving = dmVal(rw[cols.receiving]).trim();
       var district = cols.district >= 0 ? dmVal(rw[cols.district]).trim() : "";
@@ -3235,6 +3418,26 @@ window.PHASED_OUT_PRODUCTS = [];
       var rd = dmDistrictFromFacility(receiving) || district;
       var sf = dmFacilityFromText(sending);
       var rf = dmFacilityFromText(receiving);
+      var units = Number(dmVal(rw[cols.units]).replace(/[^0-9.\-]/g, ""));
+      if (!isFinite(units)) units = 0;
+      // Ignore zero quantity rows. DHAMIS uses them for cancelled transactions.
+      // Keep the count by date so each report period can show its own total.
+      if (units === 0) {
+        skipped.zeroQty += 1;
+        skipped.zeroDates[date] = (skipped.zeroDates[date] || 0) + 1;
+        skipped.zeroRows.push({ d: date, t: t, p: product, u: units, sf: sf, rf: rf });
+        continue;
+      }
+      if (units < 0) {
+        skipped.negRows.push({ d: date, t: t, p: product, u: units, sf: sf, rf: rf });
+      }
+      var _tk = 0;
+      var _pl = String(product || "").toLowerCase();
+      if (/determine/.test(_pl) && (/hiv/.test(_pl) || /syphilis/.test(_pl) || /hepatitis/.test(_pl) || /hbsag/.test(_pl) || /hbv/.test(_pl))) _tk = 100;
+      else if (/uni[- ]?gold/.test(_pl)) _tk = 20;
+      if (t === "R" && _tk > 0 && units > 0 && units < _tk) {
+        skipped.lowTestRows.push({ d: date, t: t, p: product, u: units, sf: sf, rf: rf, packSize: _tk });
+      }
       txns.push({ t: t, d: date, p: product, u: units, sd: sd, rd: rd, sf: sf, rf: rf });
     }
     if (!txns.length) {
@@ -3280,18 +3483,49 @@ window.PHASED_OUT_PRODUCTS = [];
             noDate: Number(f.skipped.noDate) || 0,
             noProduct: Number(f.skipped.noProduct) || 0,
             zeroQty: Number(f.skipped.zeroQty) || 0,
-            zeroDates: zd
+            zeroDates: zd,
+            zeroRows: Array.isArray(f.skipped.zeroRows) ? f.skipped.zeroRows : [],
+            negRows: Array.isArray(f.skipped.negRows) ? f.skipped.negRows : [],
+            lowTestRows: Array.isArray(f.skipped.lowTestRows) ? f.skipped.lowTestRows : []
           };
         }
         return { name: String(f.name || "DHAMIS file"), importedAt: f.importedAt || "", txns: f.txns, skipped: sk };
       });
+  }
+  function filterSkippedMonths(sk, monthsToRemove) {
+    if (!sk || typeof sk !== "object") return sk;
+    var remove = {};
+    (monthsToRemove || []).forEach(function (m) { if (m) remove[String(m).slice(0, 7)] = true; });
+    var out = { noDate: Number(sk.noDate) || 0, noProduct: Number(sk.noProduct) || 0, zeroQty: 0, zeroDates: {}, zeroRows: [], negRows: [], lowTestRows: [] };
+    if (sk.zeroDates && typeof sk.zeroDates === "object") {
+      Object.keys(sk.zeroDates).forEach(function (k) {
+        if (remove[String(k).slice(0, 7)]) return;
+        out.zeroDates[k] = Number(sk.zeroDates[k]) || 0;
+      });
+    }
+    (Array.isArray(sk.zeroRows) ? sk.zeroRows : []).forEach(function (row) {
+      if (remove[String((row && row.d) || "").slice(0, 7)]) return;
+      out.zeroRows.push(row);
+    });
+    (Array.isArray(sk.negRows) ? sk.negRows : []).forEach(function (row) {
+      if (remove[String((row && row.d) || "").slice(0, 7)]) return;
+      out.negRows.push(row);
+    });
+    (Array.isArray(sk.lowTestRows) ? sk.lowTestRows : []).forEach(function (row) {
+      if (remove[String((row && row.d) || "").slice(0, 7)]) return;
+      out.lowTestRows.push(row);
+    });
+    out.zeroQty = out.zeroRows.length;
+    return out;
   }
   function filterActiveDhamisFiles(files) {
     var out = [];
     (files || []).forEach(function (f) {
       if (!f) return;
       var txns = (f.txns || []).filter(function (x) {
-        return x && Number(x.u) !== 0;
+        if (!x) return false;
+        if (x.readded) return true;
+        return Number(x.u) !== 0;
       });
       if (txns.length) out.push(Object.assign({}, f, { txns: txns }));
     });
@@ -3303,7 +3537,7 @@ window.PHASED_OUT_PRODUCTS = [];
     var txns = [];
     var last = "";
     var names = [];
-    var skipped = { noDate: 0, noProduct: 0, zeroQty: 0, zeroDates: {} };
+    var skipped = { noDate: 0, noProduct: 0, zeroQty: 0, zeroDates: {}, zeroRows: [], negRows: [], lowTestRows: [] };
     state.dhamisFiles.forEach(function (f) {
       txns = txns.concat(f.txns);
       if (f.importedAt && f.importedAt > last) last = f.importedAt;
@@ -3317,6 +3551,9 @@ window.PHASED_OUT_PRODUCTS = [];
             skipped.zeroDates[k] = (skipped.zeroDates[k] || 0) + (Number(f.skipped.zeroDates[k]) || 0);
           });
         }
+        if (Array.isArray(f.skipped.zeroRows)) skipped.zeroRows = skipped.zeroRows.concat(f.skipped.zeroRows);
+        if (Array.isArray(f.skipped.negRows)) skipped.negRows = skipped.negRows.concat(f.skipped.negRows);
+        if (Array.isArray(f.skipped.lowTestRows)) skipped.lowTestRows = skipped.lowTestRows.concat(f.skipped.lowTestRows);
       }
     });
     state.dhamis = {
@@ -3349,9 +3586,9 @@ window.PHASED_OUT_PRODUCTS = [];
   }
   // Write the imported DHAMIS transactions to <folder>/data/dhamis-data.json.
   // In HTTP mode (no folder), persist to the server /api/dhamis endpoint instead.
-  function saveDhamisToFolder() {
+  function saveDhamisToFolder(password) {
     if (!IS_FILE) {
-      return api("PUT", "/api/dhamis", { savedAt: new Date().toISOString(), files: state.dhamisFiles || [] })
+      return api("PUT", "/api/dhamis", { savedAt: new Date().toISOString(), files: state.dhamisFiles || [], password: password || "" })
         .then(function () { return { ok: true }; })
         .catch(function (err) { return { ok: false, error: (err && err.message) ? err.message : String(err) }; });
     }
@@ -3399,8 +3636,10 @@ window.PHASED_OUT_PRODUCTS = [];
           extra.forEach(function (nf) {
             var nm = dhamisFileMonths(nf.txns);
             merged = merged.map(function (f) {
-              return { name: f.name, importedAt: f.importedAt, txns: f.txns.filter(function (x) { return !(x.d && nm[x.d.slice(0, 7)]); }) };
-            }).filter(function (f) { return f.txns.length; });
+              var keepTxns = f.txns.filter(function (x) { return !(x.d && nm[x.d.slice(0, 7)]); });
+              if (!keepTxns.length) return null;
+              return { name: f.name, importedAt: f.importedAt, txns: keepTxns, skipped: filterSkippedMonths(f.skipped, Object.keys(nm)) };
+            }).filter(function (f) { return !!f; });
             merged.push(nf);
           });
           applyDhamisFiles(merged);
@@ -3492,7 +3731,7 @@ window.PHASED_OUT_PRODUCTS = [];
     });
     var totals = { R: 0, D: 0, total: 0 };
     var reloc = {}, dispo = {};
-    var dOut = {}, dIn = {}, dDis = {};
+    var dOut = {}, dIn = {}, dDis = {}, dSame = {};
     list.forEach(function (x) {
       var m = byMonth[x.d.slice(0, 7)];
       if (m) { m[x.t] += 1; m.total += 1; }
@@ -3502,6 +3741,7 @@ window.PHASED_OUT_PRODUCTS = [];
         addProd(reloc, x);
         bump(dOut, x.sd, 1);
         bump(dIn, x.rd, 1);
+        if ((x.sd || "Unspecified") === (x.rd || "Unspecified")) bump(dSame, x.sd, 1);
       } else {
         addProd(dispo, x);
         bump(dDis, x.sd || x.rd, 1);
@@ -3569,13 +3809,23 @@ window.PHASED_OUT_PRODUCTS = [];
     var relocQtyTotal = 0, dispoQtyTotal = 0;
     Object.keys(reloc).forEach(function (k) { relocQtyTotal += reloc[k].qty; });
     Object.keys(dispo).forEach(function (k) { dispoQtyTotal += dispo[k].qty; });
+    var dUniqMap = {};
+    var allDistKeys = {};
+    Object.keys(dOut).forEach(function (k) { allDistKeys[k] = true; });
+    Object.keys(dIn).forEach(function (k) { allDistKeys[k] = true; });
+    Object.keys(allDistKeys).forEach(function (k) {
+      var v = (dOut[k] || 0) + (dIn[k] || 0) - (dSame[k] || 0);
+      if (v > 0) dUniqMap[k] = v;
+    });
+    var uniqTotal = 0;
+    Object.keys(dUniqMap).forEach(function (k) { uniqTotal += dUniqMap[k]; });
     return {
       list: list, months: months, byMonth: byMonth, totals: totals,
       adhoc: adhoc, other: other,
       relocFreq: dmSort(reloc, "freq"), relocQty: dmSort(reloc, "qty"),
       dispoFreq: dmSort(dispo, "freq"), dispoQty: dmSort(dispo, "qty"),
       relocQtyTotal: relocQtyTotal, dispoQtyTotal: dispoQtyTotal,
-      dOut: sortMap(dOut), dIn: sortMap(dIn), dDis: sortMap(dDis),
+      dOut: sortMap(dOut), dIn: sortMap(dIn), dDis: sortMap(dDis), dSame: sortMap(dSame), dUniq: sortMap(dUniqMap), uniqTotal: uniqTotal,
       prodFac: prodFac, prodFlows: prodFlows, prodDis: prodDis, hasFacNames: hasFacNames,
     };
   }
@@ -4549,18 +4799,35 @@ window.PHASED_OUT_PRODUCTS = [];
   }
   // Build a full table element for a product table when Word uses all rows.
   function rankAllRowsTableEl(key) {
-    var d = chartBlobs[key], meta = rankTableMeta[key];
-    if (!d || !meta || !d.labels || !d.labels.length) return null;
+    var meta = rankTableMeta[key];
+    if (!meta || !meta.rows || !meta.rows.length) return null;
     var wrap = document.createElement("div");
-    var html = '<table><thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(meta.colLabel) + '</th><th class="num">Share</th>' +
-      (meta.fac ? '<th class="num">Facilities</th><th>Facilities with the most disposals</th>' : "") + '</tr></thead><tbody>';
-    var vals = d.series[0].values;
-    for (var i = 0; i < d.labels.length; i++) {
-      var v = Number(vals[i] || 0);
-      html += '<tr><td class="num">' + (i + 1) + "</td><td><strong>" + esc(d.labels[i]) + '</strong></td><td class="num">' + fmtNum(Math.round(v)) + '</td><td class="num">' + pctText(v, meta.total) + "</td>" +
-        (meta.fac ? dispoFacCells(d.labels[i], meta.field, meta.fac) : "") + "</tr>";
+    var byFreq = !!meta.byFreq;
+    var html;
+    if (byFreq) {
+      var facCols = meta.fac ? '<th class="num">Facilities</th><th>Facilities with the most disposals</th>' : '';
+      html = '<table><thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">Transactions</th><th class="num">' + esc(meta.colLabel) + '</th>' + facCols + '</tr></thead><tbody>';
+      meta.rows.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + esc(p.name) + '</strong></td>' +
+          '<td class="num">' + fmtNum(Math.round(p.freq)) + '</td>' +
+          qtyCellHtml(p, meta.field) +
+          (meta.fac ? dispoFacCells(p.name, meta.field, meta.fac) : '') + '</tr>';
+      });
+      html += '<tr class="dm-total-row"><td></td><td><strong>Total reported units (mixed packs, boxes and tins)</strong></td><td class="num"></td><td class="num">' + fmtNum(Math.round(meta.total)) + ' reported units</td>' + (meta.fac ? '<td></td><td></td>' : '') + '</tr>';
+      html += '</tbody></table>';
+    } else if (meta.fac) {
+      html = '<table><thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(meta.colLabel) + '</th><th class="num">Share</th><th class="num">Facilities</th><th>Facilities with the most disposals</th></tr></thead><tbody>';
+      meta.rows.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + esc(p.name) + '</strong></td><td class="num">' + fmtNum(Math.round(p[meta.field])) + '</td><td class="num">' + pctText(p[meta.field], meta.total) + '</td>' + dispoFacCells(p.name, meta.field, meta.fac) + '</tr>';
+      });
+      html += '</tbody></table>';
+    } else {
+      html = '<table><thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(meta.colLabel) + '</th><th class="num">Share</th></tr></thead><tbody>';
+      meta.rows.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + esc(p.name) + '</strong></td><td class="num">' + fmtNum(Math.round(p[meta.field])) + '</td><td class="num">' + pctText(p[meta.field], meta.total) + '</td></tr>';
+      });
+      html += '</tbody></table>';
     }
-    html += "</tbody></table>";
     wrap.innerHTML = html;
     return wrap.querySelector("table");
   }
@@ -4645,7 +4912,7 @@ window.PHASED_OUT_PRODUCTS = [];
         var issueTbl = cl && cl.contains("issue-table");
         if (!keepTables && !storyTbl && !issueTbl) return;
         var tk = node.getAttribute("data-table-key");
-        if (allRows && tk && chartBlobs[tk] && rankTableMeta[tk]) {
+        if (allRows && tk && rankTableMeta[tk]) {
           var fullTbl = rankAllRowsTableEl(tk);
           if (fullTbl) { body.push(docxTableXml(fullTbl)); return; }
         }
@@ -5106,7 +5373,7 @@ window.PHASED_OUT_PRODUCTS = [];
   }
   function productChartHtml(key, rows, field, color, caption, captionBelow) {
     if (!rows.length) return "";
-    var unit = field === "freq" ? "Number of transactions" : "Units";
+    var unit = field === "freq" ? "Number of transactions" : "Reported units (packs, boxes, tins as entered in DHAMIS)";
     return chartBlock(key, {
       caption: caption,
       captionBelow: !!captionBelow,
@@ -5140,13 +5407,13 @@ window.PHASED_OUT_PRODUCTS = [];
       caption: "Graph 1.4: Relocations in and out by facility for " + prod + perTxt,
       limit: 15,
       aria: "Relocations in and out and total transactions by facility for " + prod + perTxt,
-      yLabel: "Units relocated",
+      yLabel: "Relocation in/out (reported units)",
       rotate: true,
       height: 410,
       labels: rows.map(function (x) { return x.name; }),
       series: [
-        { name: "Relocation in (units)", color: "#5bab86", values: rows.map(function (x) { return Math.round(x.in); }) },
-        { name: "Relocation out (units)", color: "#b42318", values: rows.map(function (x) { return Math.round(x.out); }) }
+        { name: "Relocation in (reported units)", color: "#5bab86", values: rows.map(function (x) { return Math.round(x.in); }) },
+        { name: "Relocation out (reported units)", color: "#b42318", values: rows.map(function (x) { return Math.round(x.out); }) }
       ],
       rightSeries: {
         name: "Total transactions", label: "Total transactions", color: "#c9a227",
@@ -5625,7 +5892,7 @@ window.PHASED_OUT_PRODUCTS = [];
     var fromNo = start + 1, toNo = start + top.length;
     var html = '<p class="table-caption">Table 1.4b showing movements of ' + esc(prod) + " from one facility to another" + esc(perTxt) +
       (filterTxt ? esc(filterTxt) : "") + " (page " + (pg + 1) + " of " + pages + ')</p>' +
-      '<div class="table-wrap"><table class="report-table dm-table"><thead><tr><th class="num">#</th><th>Sending facility (out)</th><th>Receiving facility (in)</th><th class="num">Units relocated</th><th class="num">Transactions</th></tr></thead><tbody>';
+      '<div class="table-wrap"><table class="report-table dm-table"><thead><tr><th class="num">#</th><th>Sending facility (out)</th><th>Receiving facility (in)</th><th class="num">Reported units (packs, boxes, tins as entered in DHAMIS)</th><th class="num">Transactions</th></tr></thead><tbody>';
     top.forEach(function (f, i) {
       html += '<tr><td class="num">' + (start + i + 1) + "</td><td><strong>" + esc(f.from) + "</strong></td><td><strong>" + esc(f.to) +
         '</strong></td><td class="num">' + fmtNum(Math.round(f.u)) + '</td><td class="num">' + fmtNum(f.n) + "</td></tr>";
@@ -5643,7 +5910,7 @@ window.PHASED_OUT_PRODUCTS = [];
     var perTxt = period && period.label ? " - " + period.label : "";
     var top = Math.min(15, d.labels.length);
     var html = '<p class="table-caption">Table 1.4 showing relocations in and out by facility for ' + esc(prodFacName) + esc(perTxt) + '</p>' +
-      '<div class="table-wrap"><table class="report-table dm-table"><thead><tr><th>Reporting Facility</th><th class="num">Relocation in (units)</th><th class="num">Relocation out (units)</th><th class="num">Total transactions</th></tr></thead><tbody>';
+      '<div class="table-wrap"><table class="report-table dm-table"><thead><tr><th>Reporting Facility</th><th class="num">Relocation in (reported units)</th><th class="num">Relocation out (reported units)</th><th class="num">Total transactions</th></tr></thead><tbody>';
     for (var i = 0; i < top; i++) {
       html += "<tr><td><strong>" + esc(d.labels[i]) + '</strong></td>' +
         '<td class="num">' + fmtNum(d.series[0].values[i] || 0) + '</td>' +
@@ -5705,8 +5972,8 @@ window.PHASED_OUT_PRODUCTS = [];
     });
     var noDis = allDistricts.filter(function (d) { return !disDist[d.toLowerCase()]; });
     if (noDis.length) {
-      html += "<li><strong>Districts with no disposal in this period:</strong> " +
-        joinList(noDis.map(function (d) { return esc(d); })) + ".</li>";
+      html += "<li><strong>No disposals were recorded for these districts in this period:</strong> " +
+        joinList(noDis.map(function (d) { return esc(d); })) + ". This may reflect reporting gaps, not absence of disposals. Do not treat this as evidence of good practice.</li>";
     }
     // 3. Facilities with no disposal in the review period.
     var hadDis = {};
@@ -5894,7 +6161,7 @@ window.PHASED_OUT_PRODUCTS = [];
     var topF = facs.slice(0, 3);
     var txt = joinList(topF.map(function (f) {
       return "<strong>" + esc(f.name) + "</strong> (" + fmtNum(Math.round(f.val)) +
-        (field === "freq" ? " disposal transaction" + (f.val === 1 ? "" : "s") : " units") + ")";
+        (field === "freq" ? " disposal transaction" + (f.val === 1 ? "" : "s") : " reported units") + ")";
     }));
     if (facs.length > topF.length) {
       txt += " and " + fmtNum(facs.length - topF.length) + " more facilit" + (facs.length - topF.length === 1 ? "y" : "ies");
@@ -5904,24 +6171,37 @@ window.PHASED_OUT_PRODUCTS = [];
   }
   // Disposal table for one graph: product, count, share, and facility details.
   function dispoTableHtml(key, caption, r, field, colLabel, total, limit) {
-    var rows = (field === "freq" ? r.dispoFreq : r.dispoQty) || [];
+    var byFreq = field === "qty";
+    var rows = r.dispoFreq || [];
     if (!rows.length) return '<p class="table-caption">' + esc(caption) + '</p><div class="dash-empty">No products in this period.</div>';
     var pdata = dispoPdata(r);
-    rankTableMeta[key] = { caption: caption, field: field, colLabel: colLabel, total: total, fac: pdata };
+    rankTableMeta[key] = { caption: caption, field: field, colLabel: colLabel, total: total, fac: pdata, rows: rows, byFreq: byFreq };
     var top = rows.slice(0, limit || 15);
     var html = '<p class="table-caption">' + esc(caption) + '</p>' +
-      '<div class="table-wrap"><table class="report-table dm-table" data-table-key="' + key + '">' +
-      '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(colLabel) + '</th><th class="num">Share</th><th class="num">Facilities</th><th>Facilities with the most disposals</th></tr></thead><tbody>';
-    top.forEach(function (p, i) {
-      html += '<tr><td class="num">' + (i + 1) + "</td><td><strong>" + esc(p.name) + "</strong></td>" +
-        '<td class="num">' + fmtNum(Math.round(p[field])) + "</td>" +
-        '<td class="num">' + pctText(p[field], total) + "</td>" +
-        dispoFacCells(p.name, field, pdata) + "</tr>";
-    });
+      '<div class="table-wrap"><table class="report-table dm-table" data-table-key="' + key + '">';
+    if (byFreq) {
+      html += '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">Transactions</th><th class="num">' + esc(colLabel) + '</th><th class="num">Facilities</th><th>Facilities with the most disposals</th></tr></thead><tbody>';
+      top.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + esc(p.name) + '</strong></td>' +
+          '<td class="num">' + fmtNum(Math.round(p.freq)) + '</td>' +
+          qtyCellHtml(p, field) +
+          dispoFacCells(p.name, field, pdata) + '</tr>';
+      });
+      html += '<tr class="dm-total-row"><td></td><td><strong>Total reported units (mixed packs, boxes and tins)</strong></td><td class="num"></td><td class="num">' + fmtNum(Math.round(total)) + ' reported units</td><td class="num"></td><td></td></tr>';
+    } else {
+      html += '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(colLabel) + '</th><th class="num">Share</th><th class="num">Facilities</th><th>Facilities with the most disposals</th></tr></thead><tbody>';
+      top.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + "</td><td><strong>" + esc(p.name) + "</strong></td>" +
+          '<td class="num">' + fmtNum(Math.round(p[field])) + "</td>" +
+          '<td class="num">' + pctText(p[field], total) + "</td>" +
+          dispoFacCells(p.name, field, pdata) + "</tr>";
+      });
+    }
     html += "</tbody></table></div>";
     if (rows.length > top.length) {
       html += '<p class="table-hint">Showing the top ' + top.length + " of " + rows.length + " products.</p>";
     }
+    if (byFreq) html += qtyNoteHtml();
     return html;
   }
   function dispoProductNarrativeHtml(r) {
@@ -5938,19 +6218,19 @@ window.PHASED_OUT_PRODUCTS = [];
       var f = String(x.sf || "").trim();
       if (f) pdata[p].fac[f] = (pdata[p].fac[f] || 0) + u;
     });
-    var html = '<div class="dispo-story"><ul class="dispo-bullets"><li><strong>Most disposed products by quantity:</strong> The five products with the largest disposed quantity are analysed below.</li>';
+    var html = '<div class="dispo-story"><ul class="dispo-bullets"><li><strong>Most disposed products by reported units:</strong> The five products with the largest reported units are analysed below.</li>';
     rows.forEach(function (p) {
       var d = pdata[p.name] || { qty: p.qty, fac: {} };
       var facs = Object.keys(d.fac).map(function (f) { return { name: f, qty: d.fac[f] }; })
         .sort(function (a, b) { return b.qty - a.qty || a.name.localeCompare(b.name); });
-      var line = "<strong>" + esc(p.name) + "</strong>: " + fmtNum(Math.round(p.qty)) + " units disposed by " +
+      var line = "<strong>" + esc(p.name) + "</strong>: " + fmtNum(Math.round(p.qty)) + " reported units disposed by " +
         fmtNum(facs.length) + " facilit" + (facs.length === 1 ? "y" : "ies") + ".";
       if (facs.length && d.qty > 0) {
         var top;
         if (facs.length < 4) {
           top = facs;
           line += " Disposing facilities: " + joinList(top.map(function (f) {
-            return esc(f.name) + " (" + fmtNum(Math.round(f.qty)) + " units)";
+            return esc(f.name) + " (" + fmtNum(Math.round(f.qty)) + " reported units)";
           })) + ".";
         } else {
           var half = d.qty / 2, cum = 0;
@@ -5960,7 +6240,7 @@ window.PHASED_OUT_PRODUCTS = [];
             top.push(facs[i]);
           }
           line += " Facilities that made 50% of these disposals: " + joinList(top.map(function (f) {
-            return esc(f.name) + " (" + fmtNum(Math.round(f.qty)) + " units)";
+            return esc(f.name) + " (" + fmtNum(Math.round(f.qty)) + " reported units)";
           })) + ".";
         }
       }
@@ -5970,64 +6250,66 @@ window.PHASED_OUT_PRODUCTS = [];
     return html;
   }
   function districtNarrativeHtml(r) {
-    if (!r || !r.list || !r.list.length) return "";
-    var dmap = {};
-    function add(d, f) {
-      d = String(d || "").trim();
-      if (!d) return;
-      if (!dmap[d]) dmap[d] = { name: d, count: 0, fac: {} };
-      dmap[d].count += 1;
-      f = String(f || "").trim();
-      if (f) dmap[d].fac[f] = (dmap[d].fac[f] || 0) + 1;
-    }
-    r.list.forEach(function (x) {
-      if (x.t === "R") {
-        add(x.sd, x.sf);
-        add(x.rd, x.rf);
-      } else if (x.t === "D") {
-        add(x.sd || x.rd, x.sf);
+    if (!r || !r.dUniq || !r.dUniq.length) return "";
+    var facByDistrict = {};
+    (r.list || []).forEach(function (x) {
+      if (x.t !== "R") return;
+      var sd = x.sd || "Unspecified";
+      var rd = x.rd || "Unspecified";
+      var same = sd === rd;
+      if (!facByDistrict[sd]) facByDistrict[sd] = {};
+      var sf = String(x.sf || "").trim();
+      if (sf) facByDistrict[sd][sf] = (facByDistrict[sd][sf] || 0) + 1;
+      if (!same) {
+        if (!facByDistrict[rd]) facByDistrict[rd] = {};
+        var rf = String(x.rf || "").trim();
+        if (rf) facByDistrict[rd][rf] = (facByDistrict[rd][rf] || 0) + 1;
       }
     });
-    var rows = Object.keys(dmap).map(function (k) { return dmap[k]; });
+    var rows = (r.dUniq || []).map(function (x) {
+      return { name: x.name, count: x.count, fac: facByDistrict[x.name] || {} };
+    });
     if (!rows.length) return "";
     rows.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
-    function txnTxt(n) { return fmtNum(n) + " transaction" + (n === 1 ? "" : "s"); }
+    function relTxt(n) { return fmtNum(n) + " unique relocation" + (n === 1 ? "" : "s"); }
     var top = rows.slice(0, Math.min(3, rows.length));
     var html = '<div class="district-story">';
-    html += "<p><strong>Most busy districts:</strong> The districts with the most transactions in this period were:</p><ol>";
+    html += "<p><strong>Most busy districts:</strong> The districts with the most unique relocations in this period were:</p><ol>";
     top.forEach(function (d) {
       var facs = Object.keys(d.fac).map(function (f) { return { name: f, count: d.fac[f] }; })
         .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); })
         .slice(0, 3);
       var facTxt = "";
       if (facs.length === 1) {
-        facTxt = " Its top facility was " + esc(facs[0].name) + " with " + txnTxt(facs[0].count) + ".";
+        facTxt = " Its top facility was " + esc(facs[0].name) + " with " + fmtNum(facs[0].count) + " transaction" + (facs[0].count === 1 ? "" : "s") + ".";
       } else if (facs.length > 1) {
         facTxt = " Its top facilities were " + joinList(facs.map(function (f) {
-          return esc(f.name) + " with " + txnTxt(f.count);
+          return esc(f.name) + " with " + fmtNum(f.count) + " transaction" + (f.count === 1 ? "" : "s");
         })) + ".";
       }
-      html += "<li><strong>" + esc(d.name) + "</strong> had " + txnTxt(d.count) + "." + facTxt + "</li>";
+      html += "<li><strong>" + esc(d.name) + "</strong> had " + relTxt(d.count) + "." + facTxt + "</li>";
     });
     html += "</ol>";
     if (rows.length > 3) {
       var least = rows.slice(-3).reverse();
       html += "<p><strong>Least busy districts:</strong> " + joinList(least.map(function (d) {
-        return esc(d.name) + " (" + txnTxt(d.count) + ")";
-      })) + " had the fewest transactions in this period.</p>";
+        return esc(d.name) + " (" + relTxt(d.count) + ")";
+      })) + " had the fewest unique relocations in this period.</p>";
     }
+    html += '<p class="table-hint">Unique relocations = relocations out + relocations in \u2212 relocations where the sending and receiving district are the same. Relocations out and relocations in each count one relocation at both districts, so their sum is larger than the number of relocations.</p>';
     html += "</div>";
     return html;
   }
   function districtChartHtml(r) {
-    var names = [], outMap = {}, inMap = {}, disMap = {};
+    var names = [], outMap = {}, inMap = {}, disMap = {}, uniqMap = {};
     r.dOut.forEach(function (x) { if (names.indexOf(x.name) < 0) names.push(x.name); outMap[x.name] = x.count; });
     r.dIn.forEach(function (x) { if (names.indexOf(x.name) < 0) names.push(x.name); inMap[x.name] = x.count; });
     r.dDis.forEach(function (x) { if (names.indexOf(x.name) < 0) names.push(x.name); disMap[x.name] = x.count; });
+    (r.dUniq || []).forEach(function (x) { if (names.indexOf(x.name) < 0) names.push(x.name); uniqMap[x.name] = x.count; });
     if (!names.length) return "";
     names.sort(function (a, b) {
-      var ta = (outMap[a] || 0) + (inMap[a] || 0) + (disMap[a] || 0);
-      var tb = (outMap[b] || 0) + (inMap[b] || 0) + (disMap[b] || 0);
+      var ta = (uniqMap[a] || 0) + (disMap[a] || 0);
+      var tb = (uniqMap[b] || 0) + (disMap[b] || 0);
       return tb - ta || a.localeCompare(b);
     });
     return chartBlock("district", {
@@ -6037,6 +6319,7 @@ window.PHASED_OUT_PRODUCTS = [];
       rotate: true,
       labels: names,
       series: [
+        { name: "Unique relocations", color: "#c9a227", values: names.map(function (n) { return uniqMap[n] || 0; }) },
         { name: "Relocations out", color: DM_COLORS.R, values: names.map(function (n) { return outMap[n] || 0; }) },
         { name: "Relocations in", color: "#5bab86", values: names.map(function (n) { return inMap[n] || 0; }) },
         { name: "Disposals", color: DM_COLORS.D, values: names.map(function (n) { return disMap[n] || 0; }) }
@@ -6061,24 +6344,53 @@ window.PHASED_OUT_PRODUCTS = [];
     return html;
   }
   var rankTableMeta = {};
-  function rankTableHtml(key, caption, rows, field, colLabel, total, limit) {
+  function qtyCellHtml(p, field) {
+    var q = Number(p && (p.qty != null ? p.qty : p[field])) || 0;
+    var cell = '<td class="num">' + fmtNum(Math.round(q)) + " reported units";
+    var pack = packInfo(p && p.name);
+    if (pack.size) {
+      cell += '<br><span style="color:#5b6b7b;font-size:11px">(' + pack.size + " " + pack.unit + (pack.size === 1 ? "" : "s") + " each)</span>";
+      var base = baseQtyText(p && p.name, q);
+      if (base) cell += '<br><span style="color:#5b6b7b;font-size:11px">' + base + "</span>";
+    }
+    cell += "</td>";
+    return cell;
+  }
+  function qtyNoteHtml() {
+    return '<p class="table-hint">Reported units are packs, boxes or tins as entered in DHAMIS. Units differ by product, so a total cannot be read as one measure. Base units are shown for one product row only and are never added across products.</p>';
+  }
+  function rankTableHtml(key, caption, rows, field, colLabel, total, limit, byFreq) {
     if (!rows.length) {
       return '<p class="table-caption">' + esc(caption) + '</p><div class="dash-empty">No products in this period.</div>';
     }
-    rankTableMeta[key] = { caption: caption, field: field, colLabel: colLabel, total: total };
+    byFreq = !!byFreq;
+    rankTableMeta[key] = { caption: caption, field: field, colLabel: colLabel, total: total, byFreq: byFreq, rows: rows };
     var top = rows.slice(0, limit || 15);
-    var html = '<p class="table-caption">' + esc(caption) + "</p>" +
-      '<div class="table-wrap"><table class="report-table dm-table" data-table-key="' + key + '">' +
-      '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(colLabel) + '</th><th class="num">Share</th></tr></thead><tbody>';
-    top.forEach(function (p, i) {
-      html += '<tr><td class="num">' + (i + 1) + "</td><td><strong>" + esc(p.name) + "</strong></td>" +
-        '<td class="num">' + fmtNum(Math.round(p[field])) + "</td>" +
-        '<td class="num">' + pctText(p[field], total) + "</td></tr>";
-    });
-    html += "</tbody></table></div>";
+    var html = '<p class="table-caption">' + esc(caption) + "</p>";
+    if (byFreq) {
+      html += '<div class="table-wrap"><table class="report-table dm-table" data-table-key="' + key + '">' +
+        '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">Transactions</th><th class="num">' + esc(colLabel) + '</th></tr></thead><tbody>';
+      top.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + '</td><td><strong>' + esc(p.name) + '</strong></td>' +
+          '<td class="num">' + fmtNum(Math.round(p.freq)) + '</td>' +
+          qtyCellHtml(p, field) + '</tr>';
+      });
+      html += '<tr class="dm-total-row"><td></td><td><strong>Total reported units (mixed packs, boxes and tins)</strong></td><td class="num"></td><td class="num">' + fmtNum(Math.round(total)) + ' reported units</td></tr>';
+      html += '</tbody></table></div>';
+    } else {
+      html += '<div class="table-wrap"><table class="report-table dm-table" data-table-key="' + key + '">' +
+        '<thead><tr><th class="num">#</th><th>Reported Product(s)</th><th class="num">' + esc(colLabel) + '</th><th class="num">Share</th></tr></thead><tbody>';
+      top.forEach(function (p, i) {
+        html += '<tr><td class="num">' + (i + 1) + "</td><td><strong>" + esc(p.name) + "</strong></td>" +
+          '<td class="num">' + fmtNum(Math.round(p[field])) + "</td>" +
+          '<td class="num">' + pctText(p[field], total) + "</td></tr>";
+      });
+      html += "</tbody></table></div>";
+    }
     if (rows.length > top.length) {
       html += '<p class="table-hint">Showing the top ' + top.length + " of " + rows.length + " products.</p>";
     }
+    if (byFreq) html += qtyNoteHtml();
     return html;
   }
   function districtTableHtml(r) {
@@ -6096,14 +6408,21 @@ window.PHASED_OUT_PRODUCTS = [];
       var tb = (outMap[b] || 0) + (inMap[b] || 0) + (disMap[b] || 0);
       return tb - ta || a.localeCompare(b);
     });
+    var uniqMap = {};
+    (r.dUniq || []).forEach(function (x) { uniqMap[x.name] = x.count; });
     var html = '<p class="table-caption">Table 1.7 showing activity by district</p>' +
       '<div class="table-wrap"><table class="report-table dm-table">' +
-      '<thead><tr><th>District</th><th class="num">Relocations out</th><th class="num">Relocations in</th><th class="num">Disposals</th></tr></thead><tbody>';
+      '<thead><tr><th>District</th><th class="num">Relocations out</th><th class="num">Relocations in</th><th class="num">Unique relocations</th><th class="num">Disposals</th></tr></thead><tbody>';
     names.forEach(function (n) {
       html += "<tr><td><strong>" + esc(n) + '</strong></td><td class="num">' + fmtNum(outMap[n] || 0) +
-        '</td><td class="num">' + fmtNum(inMap[n] || 0) + '</td><td class="num">' + fmtNum(disMap[n] || 0) + "</td></tr>";
+        '</td><td class="num">' + fmtNum(inMap[n] || 0) + '</td><td class="num">' + fmtNum(uniqMap[n] || 0) +
+        '</td><td class="num">' + fmtNum(disMap[n] || 0) + "</td></tr>";
     });
+    html += '<tr class="dm-total-row"><td><strong>Total</strong></td><td class="num">' + fmtNum(r.totals.R) +
+      '</td><td class="num">' + fmtNum(r.totals.R) + '</td><td class="num">' + fmtNum(r.uniqTotal) +
+      '</td><td class="num">' + fmtNum(r.totals.D) + "</td></tr>";
     html += "</tbody></table></div>";
+    html += '<p class="table-hint">Unique relocations = relocations out + relocations in \u2212 relocations where the sending and receiving district are the same. Relocations out and relocations in each count one relocation at both districts, so their sum is larger than the number of relocations.</p>';
     return html;
   }
   function partsSummary(t) {
@@ -6312,18 +6631,14 @@ window.PHASED_OUT_PRODUCTS = [];
       " of all disposals), so action on this product prevents the largest loss of stock.");
   }
   function whatMeansDistrict(r) {
-    if (!r || !r.totals || !r.totals.total) return "";
-    var map = {};
-    [r.dOut, r.dIn, r.dDis].forEach(function (arr) {
-      (arr || []).forEach(function (x) { if (x && x.name) map[x.name] = (map[x.name] || 0) + (Number(x.count) || 0); });
-    });
+    if (!r || !r.dUniq || !r.dUniq.length) return "";
     var best = "", bn = 0;
-    Object.keys(map).forEach(function (k) {
-      if (map[k] > bn || (map[k] === bn && k < best)) { best = k; bn = map[k]; }
+    (r.dUniq || []).forEach(function (x) {
+      if (x && x.name && (x.count > bn || (x.count === bn && x.name < best))) { best = x.name; bn = x.count; }
     });
     if (!best || !bn) return "";
-    return whatMeansHtml(best + " had the most activity (" + fmtNum(bn) + " transactions, " + pctText(bn, r.totals.total) +
-      " of all transactions), so support in this district gives the largest gain.");
+    return whatMeansHtml(best + " had the most relocation activity (" + fmtNum(bn) + " unique relocations, " + pctText(bn, r.uniqTotal) +
+      " of all unique relocations), so support in this district gives the largest gain.");
   }
   function whatMeansIssues(issues) {
     if (!issues || !issues.length) return whatMeansHtml("No issues were recorded in this period. Keep the toll-free line open so facilities can report stock problems early.");
@@ -6774,7 +7089,7 @@ window.PHASED_OUT_PRODUCTS = [];
         progTotal[c] = (progTotal[c] || 0) + f;
       });
       var progList = Object.keys(progTotal).sort(function (a, b) { return progTotal[b] - progTotal[a]; });
-      var grand = (r.totals && Number(r.totals.total)) || 0;
+      var grand = (r.totals && Number(r.totals.R)) || 0;
       if (progList.length) {
         var progParts = progList.map(function (c) { return catLabel(c) + " (" + pctText(progTotal[c], grand) + ")"; });
         push("Programme distribution", joinList(progParts) + ".");
@@ -6813,18 +7128,14 @@ window.PHASED_OUT_PRODUCTS = [];
         if (sd) disDist[sd] = (disDist[sd] || 0) + 1;
       });
       var noDis = allDistricts.filter(function (d) { return !disDist[d.toLowerCase()]; });
-      if (noDis.length) push("Zero disposals", capFirst(numWord(noDis.length)) + (noDis.length === 1 ? " district: " : " districts: ") + joinList(noDis) + ".");
-      else if (allDistricts.length) push("Zero disposals", "None. Every district had at least one disposal.");
+      if (noDis.length) push("No disposals recorded", "No disposals were recorded for " + numWord(noDis.length) + (noDis.length === 1 ? " district" : " districts") + " in this period: " + joinList(noDis) + ". This may reflect reporting gaps, not absence of disposals.");
+      else if (allDistricts.length) push("No disposals recorded", "All districts had at least one disposal recorded in this period. This does not by itself show good practice.");
     }
     // Relocation activity by district.
-    if (r && ((r.dOut && r.dOut.length) || (r.dIn && r.dIn.length))) {
-      var actMap = {};
-      (r.dOut || []).forEach(function (x) { if (x && x.name) actMap[x.name] = (actMap[x.name] || 0) + (x.count || 0); });
-      (r.dIn || []).forEach(function (x) { if (x && x.name) actMap[x.name] = (actMap[x.name] || 0) + (x.count || 0); });
-      var act = Object.keys(actMap).map(function (n) { return { name: n, count: actMap[n] }; });
-      act.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+    if (r && r.dUniq && r.dUniq.length) {
+      var act = (r.dUniq || []).slice().sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
       if (act.length) {
-        var fmtAct = function (arr) { return joinList(arr.map(function (x) { return x.name + " (" + fmtNum(x.count) + ")"; })); };
+        var fmtAct = function (arr) { return joinList(arr.map(function (x) { return x.name + " (" + fmtNum(x.count) + " unique relocations, " + pctText(x.count, r.uniqTotal) + ")"; })); };
         push("Highest relocation activity", fmtAct(act.slice(0, 5)) + ".");
         if (act.length > 5) push("Lowest relocation activity", fmtAct(act.slice(Math.max(0, act.length - 5))) + ".");
       }
@@ -6973,10 +7284,116 @@ window.PHASED_OUT_PRODUCTS = [];
     rep.clear.classList.remove("hidden");
   }
 
+  function renderSkippedReview() {
+    var body = document.getElementById("skipped-review-body");
+    if (!body) return;
+    // Collect skipped zero-qty rows per file.
+    var groups = {}; // month -> { count, rows: [{fileIdx, i, row}] }
+    (state.dhamisFiles || []).forEach(function (f, fi) {
+      var sk = f.skipped;
+      if (!sk || !Array.isArray(sk.zeroRows)) return;
+      sk.zeroRows.forEach(function (row, idx) {
+        var m = (row.d || "").slice(0, 7);
+        if (!m) return;
+        if (!groups[m]) groups[m] = { count: 0, rows: [] };
+        groups[m].count += 1;
+        groups[m].rows.push({ fileIdx: fi, idx: idx, row: row });
+      });
+    });
+    var months = Object.keys(groups).sort();
+    if (!months.length) {
+      var legacyQty = 0;
+      (state.dhamisFiles || []).forEach(function (f) {
+        if (f && f.skipped) legacyQty += Number(f.skipped.zeroQty) || 0;
+      });
+      if (legacyQty > 0) {
+        body.innerHTML = "<p class=\"table-hint\">" + fmtNum(legacyQty) + " zero-quantity transactions were skipped, but their details are not stored. Re-import the DHAMIS file to review and re-add them.</p>";
+      } else {
+        body.innerHTML = "<p class=\"table-hint\">No skipped transactions.</p>";
+      }
+      return;
+    }
+    var html = "";
+    months.forEach(function (m) {
+      var g = groups[m];
+      var label = m.slice(0, 4) + "-" + m.slice(5, 7);
+      // pretty month name
+      var pretty = prettyMonth(m);
+      html += '<div style="margin:8px 0;padding:8px;border:1px solid #e3e8ee;border-radius:6px;">';
+      html += '<p style="margin:0 0 6px;font-weight:600;">' + fmtNum(g.count) + ' zero quantity transactions in ' + pretty + ' were skipped. DHAMIS cancelled them.</p>';
+      html += '<div class="skipped-list" data-month="' + m + '">';
+      g.rows.forEach(function (r) {
+        var x = r.row;
+        html += '<label style="display:block;font-size:12px;padding:2px 0;">' +
+          '<input type="checkbox" class="skipped-cb" data-file="' + r.fileIdx + '" data-idx="' + r.idx + '" /> ' +
+          esc(x.d || "") + " | " + esc(x.t || "") + " | " + esc(x.p || "") + " | " + esc(x.sf || "") + " -> " + esc(x.rf || "") +
+          '</label>';
+      });
+      html += '</div></div>';
+    });
+    html += '<button type="button" class="btn small" id="skipped-readd-btn">Re-add selected</button>';
+    body.innerHTML = html;
+    var btn = document.getElementById("skipped-readd-btn");
+    if (btn) btn.addEventListener("click", readdSkippedSelected);
+  }
+
+  function prettyMonth(m) {
+    // m = YYYY-MM
+    var months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    var yi = Number(m.slice(0,4));
+    var mi = Number(m.slice(5,7)) - 1;
+    return (months[mi] || m) + " " + yi;
+  }
+
+  function readdSkippedSelected() {
+    var cbs = document.querySelectorAll(".skipped-cb:checked");
+    if (!cbs.length) { window.alert("Select at least one line to re-add."); return; }
+    var pw = window.prompt("Enter the master admin password to save the re-added transactions:");
+    if (pw === null) return;
+    if (pw !== "admin") { window.alert("Wrong password. Changes were not saved."); return; }
+    // group by file
+    var byFile = {};
+    cbs.forEach(function (cb) {
+      var fi = Number(cb.getAttribute("data-file"));
+      var idx = Number(cb.getAttribute("data-idx"));
+      if (!byFile[fi]) byFile[fi] = [];
+      byFile[fi].push(idx);
+    });
+    Object.keys(byFile).forEach(function (fi) {
+      var f = state.dhamisFiles[Number(fi)];
+      if (!f || !f.skipped || !Array.isArray(f.skipped.zeroRows)) return;
+      var idxs = byFile[fi].sort(function (a,b){return b-a;});
+      idxs.forEach(function (idx) {
+        var row = f.skipped.zeroRows[idx];
+        if (!row) return;
+        // re-add as a transaction with u=0, marked readded
+        var txn = { t: row.t, d: row.d, p: row.p, u: 0, sd: dmDistrictFromFacility(row.sf) || "", rd: dmDistrictFromFacility(row.rf) || "", sf: row.sf, rf: row.rf, readded: true };
+        // derive districts from facilities? leave blank; buildDhamisReport uses sd/rd for dOut etc. Use facility-based district if possible.
+        f.txns.push(txn);
+        // remove from skipped
+        f.skipped.zeroRows.splice(idx, 1);
+        f.skipped.zeroQty = Math.max(0, (f.skipped.zeroQty || 0) - 1);
+        var mk = (row.d || "").slice(0,7);
+        if (f.skipped.zeroDates && f.skipped.zeroDates[mk]) {
+          f.skipped.zeroDates[mk] = Math.max(0, f.skipped.zeroDates[mk] - 1);
+          if (f.skipped.zeroDates[mk] === 0) delete f.skipped.zeroDates[mk];
+        }
+      });
+    });
+    // persist
+    saveDhamisCache();
+    saveDhamisToFolder(pw).then(function (saved) {
+      if (!saved || saved.ok === false) window.alert("Could not save: " + ((saved && saved.error) || "unknown"));
+      applyDhamisFiles(state.dhamisFiles);
+      renderReport();
+    });
+  }
+
   function renderReport() {
     var period = getPeriod();
     rep.msg.textContent = "";
     updateDhamisStatus(period);
+    renderSkippedReview();
     if (!period) {
       rep.msg.textContent = "Choose a valid period.";
       rep.root.innerHTML = "";
@@ -7035,10 +7452,10 @@ window.PHASED_OUT_PRODUCTS = [];
         '<h3 class="subhead">A. Product analysis</h3>' +
         productChartHtml("relocFreq", r.relocFreq, "freq", DM_COLORS.R, "Graph 1.2: Most relocated products by frequency", true) +
         relocConcentrationNarrative(r, period) +
-        rankTableHtml("relocQty", "Table 1.3 showing relocation by quantity", r.relocQty, "qty", "Units relocated", r.relocQtyTotal, 15) +
+        rankTableHtml("relocQty", "Table 1.3 showing relocations by frequency and reported units", r.relocFreq, "qty", "Reported units (packs, boxes, tins as entered in DHAMIS)", r.relocQtyTotal, 15, true) +
         '<h3 class="subhead">B. Facility analysis</h3>' +
         '<h3 class="subhead">I. Product movement</h3>' +
-        '<p class="report-intro">This section examines commodity movements, focusing on the quantities relocated between facilities and those disposed of during the reporting period.</p>' +
+        '<p class="report-intro">This section examines commodity movements, focusing on the reported units (packs, boxes, tins as entered in DHAMIS) relocated between facilities and those disposed of during the reporting period.</p>' +
         facilityProductChartHtml(r, period) +
         prodFacTableHtml(period) +
         movementDiagramHtml(r, period) +
@@ -7053,10 +7470,10 @@ window.PHASED_OUT_PRODUCTS = [];
         productChartHtml("dispoFreq", r.dispoFreq, "freq", DM_COLORS.D, "Graph 1.5: Most disposed products by frequency") +
         dispoTableHtml("dispoFreq", "Table 1.5 showing disposals by frequency", r, "freq", "Disposal transactions", t.D, 15) +
         disposalsNarrativeHtml(r, period) +
-        '<h3 class="subhead">Disposals by quantity</h3>' +
-        productChartHtml("dispoQty", r.dispoQty, "qty", DM_COLORS.D, "Graph 1.6: Most disposed products by quantity") +
+        '<h3 class="subhead">Disposals by reported units</h3>' +
+        productChartHtml("dispoQty", r.dispoQty, "qty", DM_COLORS.D, "Graph 1.6: Most disposed products by reported units") +
         dispoProductNarrativeHtml(r) +
-        dispoTableHtml("dispoQty", "Table 1.6 showing disposals by quantity", r, "qty", "Units disposed", r.dispoQtyTotal, 15) +
+        dispoTableHtml("dispoQty", "Table 1.6 showing disposals by frequency and reported units", r, "qty", "Reported units (packs, boxes, tins as entered in DHAMIS)", r.dispoQtyTotal, 15) +
         '<h3 class="subhead">Facilities and districts with no disposal in this period</h3>' +
         noDisposalFacilitiesHtml(period) +
         whatMeansDispo(r) +
@@ -7064,7 +7481,7 @@ window.PHASED_OUT_PRODUCTS = [];
 
       html += '<section class="card report-section">' +
         "<h2>4. ACTIVITY BY DISTRICT</h2>" +
-        '<p class="table-hint">Relocations out and in by district, and disposals by the district of the sending facility.</p>' +
+        '<p class="table-hint">Relocations out and in by district (unique relocations remove double counting of same-district transfers), and disposals by the district of the sending facility.</p>' +
         districtNarrativeHtml(r) +
         districtChartHtml(r) +
         districtTableHtml(r) +
@@ -7359,9 +7776,40 @@ window.PHASED_OUT_PRODUCTS = [];
     try {
       var parsed = await parseDhamisFile(f);
       if (!parsed.txns.length) throw new Error("No transactions were found in the file.");
+      // Check the imported data for negative quantities, test-kit counts below the unit of issue, and zero (cancelled) transactions.
+      var sk0 = parsed.skipped || {};
+      var warnLines = [];
+      if (sk0.negRows && sk0.negRows.length) {
+        warnLines.push("Negative quantities (" + sk0.negRows.length + "):");
+        sk0.negRows.forEach(function (x) {
+          warnLines.push("  " + (x.d || "") + " | " + (x.t || "") + " | " + (x.p || "") + " | " + fmtNum(x.u) + " | " + (x.sf || "") + " -> " + (x.rf || ""));
+        });
+      }
+      if (sk0.lowTestRows && sk0.lowTestRows.length) {
+        warnLines.push("Test kit relocations below the unit of issue (" + sk0.lowTestRows.length + "):");
+        sk0.lowTestRows.forEach(function (x) {
+          warnLines.push("  " + (x.d || "") + " | " + (x.p || "") + " | " + fmtNum(x.u) + " (unit of issue " + fmtNum(x.packSize) + ") | " + (x.sf || "") + " -> " + (x.rf || ""));
+        });
+      }
+      if (sk0.zeroRows && sk0.zeroRows.length) {
+        warnLines.push("Zero quantities counted as cancelled (" + sk0.zeroRows.length + "):");
+        sk0.zeroRows.forEach(function (x) {
+          warnLines.push("  " + (x.d || "") + " | " + (x.t || "") + " | " + (x.p || "") + " | " + (x.sf || "") + " -> " + (x.rf || ""));
+        });
+      }
+      if (warnLines.length) {
+        var okWarn = window.confirm("The imported file has entries that need your review:\n\n" + warnLines.join("\n") + "\n\nProceed with import?");
+        if (!okWarn) {
+          rep.file.value = "";
+          renderReport();
+          rep.msg.textContent = "Import cancelled by the user.";
+          return;
+        }
+      }
       var newMonths = dhamisFileMonths(parsed.txns);
       var oldMonths = dhamisFileMonths(state.dhamis ? state.dhamis.txns : []);
       var overlap = Object.keys(newMonths).filter(function (k) { return oldMonths[k]; }).sort();
+      var importPw = null;
       if (overlap.length) {
         var labels = missingMonthLabels(overlap);
         var ok = window.confirm(
@@ -7374,11 +7822,19 @@ window.PHASED_OUT_PRODUCTS = [];
           rep.msg.textContent = "Import cancelled. The old DHAMIS data was not changed.";
           return;
         }
+        importPw = window.prompt("Enter the master admin password to overwrite these months and update the database:");
+        if (importPw === null || importPw !== "admin") {
+          rep.file.value = "";
+          renderReport();
+          rep.msg.textContent = "Import cancelled. Wrong master admin password.";
+          window.alert("Wrong password. The old DHAMIS data was not changed.");
+          return;
+        }
       }
       var kept = [];
       (state.dhamisFiles || []).forEach(function (f) {
         var keep = f.txns.filter(function (x) { return !(x.d && newMonths[x.d.slice(0, 7)]); });
-        if (keep.length) kept.push({ name: f.name, importedAt: f.importedAt, txns: keep });
+        if (keep.length) kept.push({ name: f.name, importedAt: f.importedAt, txns: keep, skipped: filterSkippedMonths(f.skipped, Object.keys(newMonths)) });
       });
       kept.push(parsed);
       applyDhamisFiles(kept);
@@ -7391,7 +7847,14 @@ window.PHASED_OUT_PRODUCTS = [];
         "Select Cancel to keep the data in this browser only.");
       var saved = { ok: false, error: "Update cancelled by the user." };
       if (updateDb) {
-        saved = await saveDhamisToFolder();
+        if (importPw === null) {
+          importPw = window.prompt("Enter the master admin password to update the database:");
+        }
+        if (importPw === null || importPw !== "admin") {
+          saved = { ok: false, error: "Wrong master admin password. Database was not updated." };
+        } else {
+          saved = await saveDhamisToFolder(importPw);
+        }
       }
       rep.file.value = "";
       renderReport();
@@ -7411,20 +7874,208 @@ window.PHASED_OUT_PRODUCTS = [];
     }
   });
   rep.clear.addEventListener("click", function () {
+    var pw = window.prompt("Enter the master admin password to remove imported DHAMIS files:");
+    if (pw === null) return;
+    if (pw !== "admin") { window.alert("Wrong password. Imported files were not removed."); return; }
     applyDhamisFiles([]);
     saveDhamisCache();
-    saveDhamisToFolder().then(function (saved) {
+    saveDhamisToFolder(pw).then(function (saved) {
       renderReport();
       if (saved.ok) rep.msg.textContent = "Imported DHAMIS files were removed from " + DATA_DIR + "/" + DHAMIS_FILE + ".";
       else rep.msg.textContent = "Files removed in browser, but database was not updated: " + saved.error;
     });
   });
 
+  // ---------------- Auth ----------------
+  function showLogin(show) {
+    var ov = document.getElementById("loginOverlay");
+    if (!ov) return;
+    ov.style.display = show ? "flex" : "none";
+  }
+  function setAuthUser(u) {
+    var el = document.getElementById("authUser");
+    var lb = document.getElementById("logoutBtn");
+    var bb = document.getElementById("backupBtn");
+    if (el) el.textContent = u ? ("Signed in as " + u.username) : "";
+    if (lb) lb.style.display = u ? "inline-block" : "none";
+    if (bb) bb.style.display = (u && u.role === "admin") ? "inline-block" : "none";
+    var ub = document.getElementById("usersBtn");
+    if (ub) ub.style.display = (u && u.role === "admin") ? "inline-block" : "none";
+    var ab = document.getElementById("approvalsBtn");
+    if (ab) ab.style.display = (u && u.role === "admin") ? "inline-block" : "none";
+    state.role = u ? u.role : null;
+    try {
+      if (els && els.saveBtn) {
+        els.saveBtn.disabled = !(u && u.role === "admin");
+        els.saveBtn.style.display = (u && u.role === "admin") ? "" : "none";
+      }
+      var isAdmin = !!(u && u.role === "admin");
+      document.querySelectorAll(".report-import").forEach(function (n) { n.style.display = isAdmin ? "" : "none"; });
+      var cb = document.getElementById("dhamis-clear");
+      if (cb) cb.style.display = isAdmin ? "" : "none";
+    } catch (e) {}
+  }
+  function doLogin() {
+    var u = document.getElementById("loginUser").value.trim();
+    var p = document.getElementById("loginPass").value;
+    var msg = document.getElementById("loginMsg");
+    msg.textContent = "";
+    api("POST", "/api/login", { username: u, password: p }).then(function (d) {
+      if (d.token) {
+        localStorage.setItem("tft_token", d.token);
+        setAuthUser(d.user);
+        showLogin(false);
+        loadEntries();
+        syncDhamisWithServer();
+      } else {
+        msg.textContent = d.error || "Login failed.";
+      }
+    }).catch(function (e) { msg.textContent = e.message || "Login failed."; });
+  }
+  function doRegister() {
+    var u = document.getElementById("regUser").value.trim();
+    var p = document.getElementById("regPass").value;
+    var msg = document.getElementById("regMsg");
+    msg.textContent = "";
+    api("POST", "/api/register", { username: u, password: p }).then(function (d) {
+      msg.textContent = d.message || d.error || "Done.";
+      if (d.ok) { document.getElementById("loginUser").value = u; }
+    }).catch(function (e) { msg.textContent = e.message || "Register failed."; });
+  }
+  function doLogout() {
+    api("POST", "/api/logout", {}).catch(function () {});
+    localStorage.removeItem("tft_token");
+    setAuthUser(null);
+    showLogin(true);
+  }
+  var lb = document.getElementById("loginBtn");
+  if (lb) lb.addEventListener("click", doLogin);
+  var rb = document.getElementById("regBtn");
+  if (rb) rb.addEventListener("click", doRegister);
+  var lob = document.getElementById("logoutBtn");
+  if (lob) lob.addEventListener("click", doLogout);
+  var apb = document.getElementById("approvalsBtn");
+  if (apb) apb.addEventListener("click", function () {
+    var ov = document.getElementById("approvalsOverlay");
+    var list = document.getElementById("approvalsList");
+    if (ov) ov.style.display = "flex";
+    if (list) list.innerHTML = "Loading...";
+    api("GET", "/api/users/pending", undefined).then(function (d) {
+      var users = d.users || [];
+      if (!users.length) { list.innerHTML = "No pending users."; return; }
+      list.innerHTML = users.map(function (x) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eee;">' +
+          '<span>' + esc(x.username) + '</span>' +
+          '<span>' +
+          '<button class="btn small" data-approve="' + esc(x.username) + '">Approve</button> ' +
+          '<button class="btn small danger" data-reject="' + esc(x.username) + '">Reject</button>' +
+          '</span></div>';
+      }).join("");
+      list.querySelectorAll("[data-approve]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var name = b.getAttribute("data-approve");
+          api("POST", "/api/users/approve", { username: name }).then(function () { apb.click(); }).catch(function (e) { window.alert(e.message || "Failed."); });
+        });
+      });
+      list.querySelectorAll("[data-reject]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var name = b.getAttribute("data-reject");
+          if (!window.confirm("Reject and remove " + name + "?")) return;
+          api("POST", "/api/users/reject", { username: name }).then(function () { apb.click(); }).catch(function (e) { window.alert(e.message || "Failed."); });
+        });
+      });
+    }).catch(function (e) { list.innerHTML = (e.message || "Could not load."); });
+  });
+  var apc = document.getElementById("approvalsClose");
+  if (apc) apc.addEventListener("click", function () {
+    var ov = document.getElementById("approvalsOverlay");
+    if (ov) ov.style.display = "none";
+  });
+
+  var ub = document.getElementById("usersBtn");
+  if (ub) ub.addEventListener("click", function () {
+    api("GET", "/api/users", undefined).then(function (d) {
+      var names = (d.users || []).map(function (x) { return x.username; }).join(", ");
+      var target = window.prompt("Users: " + (names || "(none)") + "\n\nEnter the username whose password you want to reset:");
+      if (!target) return;
+      var np = window.prompt("New password (min 6 chars) for " + target + ":");
+      if (!np) return;
+      api("POST", "/api/users/reset-password", { username: target, new_password: np }).then(function (r) {
+        window.alert(r.message || "Done.");
+      }).catch(function (e) { window.alert(e.message || "Reset failed."); });
+    }).catch(function (e) { window.alert(e.message || "Could not load users."); });
+  });
+  var bb = document.getElementById("backupBtn");
+  if (bb) bb.addEventListener("click", function () {
+    api("GET", "/api/export", undefined).then(function (d) {
+      var blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = "tollfree-backup-" + new Date().toISOString().slice(0,10) + ".json";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }).catch(function (e) { window.alert(e.message || "Backup failed."); });
+  });
+
+  // ---------------- Offline password gate ----------------
+  function showFileGate(show) {
+    var ov = document.getElementById("fileGateOverlay");
+    if (!ov) return;
+    ov.style.display = show ? "flex" : "none";
+  }
+  function tryFileGate() {
+    var pass = document.getElementById("fileGatePass").value;
+    var msg = document.getElementById("fileGateMsg");
+    if (pass === "tollfree2026") {
+      try { sessionStorage.setItem("tft_offline_ok", "1"); } catch (e) {}
+      location.reload();
+    } else {
+      msg.textContent = "Wrong password.";
+    }
+  }
+  var fgb = document.getElementById("fileGateBtn");
+  if (fgb) fgb.addEventListener("click", tryFileGate);
+  var fgi = document.getElementById("fileGatePass");
+  if (fgi) fgi.addEventListener("keydown", function (e) { if (e.key === "Enter") tryFileGate(); });
+
   // ---------------- Start ----------------
+  if (IS_FILE) {
+    var ok = false;
+    try { ok = sessionStorage.getItem("tft_offline_ok") === "1"; } catch (e) { ok = false; }
+    if (!ok) {
+      showFileGate(true);
+      // Do not load data until unlocked.
+      return;
+    }
+  }
   resetForm();
   restoreFormDraft();
-  loadEntries();
+  if (!IS_FILE) {
+    var tok0 = localStorage.getItem("tft_token");
+    if (tok0) {
+      api("GET", "/api/me", undefined).then(function (d) {
+        if (d && d.user) { setAuthUser(d.user); showLogin(false); }
+        else { localStorage.removeItem("tft_token"); setAuthUser(null); showLogin(true); }
+      }).catch(function () { showLogin(true); });
+    } else {
+      showLogin(true);
+    }
+  }
+  if (IS_FILE || localStorage.getItem("tft_token")) {
+    loadEntries();
+  }
   syncDhamisWithServer();
+  updatePendingBar();
+  if (!IS_FILE && readPending().length) {
+    var finishDraft = window.confirm("You have " + readPending().length + " change(s) saved on this device from when the connection was lost.\n\nPress OK to sync them to the server now, or Cancel to delete them.");
+    if (finishDraft) syncPending();
+    else { writePending([]); updatePendingBar(); }
+  }
+  if (IS_FILE && readDrafts().length) {
+    var finishLocal = window.confirm("You have " + readDrafts().length + " draft change(s) not saved to " + DATA_LABEL + ".\n\nPress OK to save them now, or Cancel to delete them.");
+    if (finishLocal) applyDrafts();
+    else { writeDrafts([]); updateDraftBar(); }
+  }
 })();
 
   </script>
