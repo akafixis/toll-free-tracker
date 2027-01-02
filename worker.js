@@ -150,13 +150,17 @@ async function ensureSchema(env) {
     var now = new Date().toISOString();
     for (var ai = 0; ai < defaultAdmins.length; ai++) {
       var uname = defaultAdmins[ai];
-      var exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(uname).first();
-      if (exists) continue;
-      var salt = genSalt();
-      var hash = await hashPassword("admin", salt);
-      await env.DB.prepare(
-        "INSERT INTO users (username, salt, password_hash, role, approved, created_at) VALUES (?,?,?,?,?,?)"
-      ).bind(uname, salt, hash, "admin", 1, now).run();
+      var exists = await env.DB.prepare("SELECT id FROM users WHERE LOWER(username) = LOWER(?)").bind(uname).first();
+      if (!exists) {
+        var salt = genSalt();
+        var hash = await hashPassword("admin", salt);
+        await env.DB.prepare(
+          "INSERT INTO users (username, salt, password_hash, role, approved, created_at) VALUES (?,?,?,?,?,?)"
+        ).bind(uname, salt, hash, "admin", 1, now).run();
+      } else {
+        // ensure default admins stay approved admins (repair older rows, any casing)
+        await env.DB.prepare("UPDATE users SET role = 'admin', approved = 1 WHERE LOWER(username) = LOWER(?)").bind(uname).run();
+      }
     }
   })();
   return schemaReady;
@@ -452,7 +456,7 @@ async function handleAuth(request, env, url) {
     const username = cleanText(body.username, 60);
     const password = String(body.password || "");
     const needle = username.toLowerCase();
-    const all = await env.DB.prepare("SELECT id, username, salt, password_hash, role FROM users").all();
+    const all = await env.DB.prepare("SELECT id, username, salt, password_hash, role, approved FROM users").all();
     const rows = (all.results || []);
     var row = null;
     for (var i = 0; i < rows.length; i++) {
